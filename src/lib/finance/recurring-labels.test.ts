@@ -36,4 +36,16 @@ describe("recurring label normalization", () => {
       descriptionMatchesGeneralPattern(b, generalRecurringMatchPattern(recurringGroupKey(a))),
     ).toBe(true);
   });
+
+  it("matches water bills even when a short code sits between pattern tokens", () => {
+    const may =
+      "PAIEMENT PAR CARTE X2222 EAU ASSMT RIVE 75 CA 21/05";
+    const november =
+      "PAIEMENT PAR CARTE X2222 EAU ASSMT RIVE 75 CA 04/11";
+
+    const pattern = generalRecurringMatchPattern(recurringGroupKey(may));
+    expect(pattern).toBe("EAU ASSMT RIVE CA");
+    expect(descriptionMatchesGeneralPattern(may, pattern)).toBe(true);
+    expect(descriptionMatchesGeneralPattern(november, pattern)).toBe(true);
+  });
 });
