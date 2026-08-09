@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   isPayrollTransfer,
+  isTrackedOutgoingTransfer,
   isTrackedPersonTransfer,
 } from "./tracked-transfers";
 import type { TransactionWithAccount } from "@/types/database";
@@ -89,5 +90,55 @@ describe("isTrackedPersonTransfer", () => {
         "MARTIN CLAIRE",
       ),
     ).toBe(true);
+  });
+});
+
+describe("isTrackedOutgoingTransfer", () => {
+  it("matches keyword on outgoing transfer debit", () => {
+    expect(
+      isTrackedOutgoingTransfer(
+        tx({
+          amount: -150,
+          description: "VIREMENT EMIS VERS MARTIN ARTHUR",
+        }),
+        "MARTIN ARTHUR",
+      ),
+    ).toBe(true);
+  });
+
+  it("matches VIR EMIS shorthand", () => {
+    expect(
+      isTrackedOutgoingTransfer(
+        tx({
+          amount: -80,
+          description: "VIR EMIS de COMPTE VERS MARTIN EMMA",
+        }),
+        "MARTIN EMMA",
+      ),
+    ).toBe(true);
+  });
+
+  it("rejects credit amounts", () => {
+    expect(
+      isTrackedOutgoingTransfer(
+        tx({
+          amount: 150,
+          description: "VIREMENT EMIS VERS MARTIN ARTHUR",
+        }),
+        "MARTIN ARTHUR",
+      ),
+    ).toBe(false);
+  });
+
+  it("rejects incoming transfer wording", () => {
+    expect(
+      isTrackedOutgoingTransfer(
+        tx({
+          amount: -150,
+          description: "VIREMENT EN VOTRE FAVEUR de MARTIN ARTHUR",
+        }),
+        "MARTIN ARTHUR",
+      ),
+    ).toBe(false);
   });
 });

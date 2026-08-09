@@ -23,4 +23,25 @@ describe("normalizeProfileSettings", () => {
     expect(settings.payroll.budgetShiftMonths).toBe(0);
     expect(settings.trackedPerson.label).toBe("Claire");
   });
+
+  it("normalizes multiple outgoing recipients in parallel", () => {
+    const settings = normalizeProfileSettings({
+      modules: { trackedOutgoing: true },
+      trackedOutgoingPeople: [
+        { label: " Arthur ", keyword: " MARTIN ARTHUR " },
+        { id: "emma", label: "Emma", keyword: "MARTIN EMMA" },
+        { label: "Skip", keyword: "   " },
+      ],
+    });
+
+    expect(settings.modules.trackedOutgoing).toBe(true);
+    expect(settings.trackedOutgoingPeople).toEqual([
+      {
+        id: "arthur-martin-arthur-0",
+        label: "Arthur",
+        keyword: "MARTIN ARTHUR",
+      },
+      { id: "emma", label: "Emma", keyword: "MARTIN EMMA" },
+    ]);
+  });
 });
