@@ -60,6 +60,53 @@ describe("payroll-budget", () => {
     expect(income).toBe(3200);
   });
 
+  it("counts tracked family income in the budget month and skips BATICO", () => {
+    const mother = payrollTx("2025-08-10", 200);
+    mother.description = "VIREMENT EN VOTRE FAVEUR DE MME MARTIN CLAIRE";
+    const batico = payrollTx("2025-08-12", 5000);
+    batico.description =
+      "VIREMENT EN VOTRE FAVEUR BATICO MME MARTIN CLAIRE BATICO";
+
+    const options = {
+      ...payrollOptions,
+      incomeSources: [
+        {
+          id: "claire",
+          label: "Claire",
+          keywords: ["MARTIN CLAIRE"],
+          excludeKeywords: ["BATICO"],
+          requireRoundAmount: true,
+        },
+      ],
+    };
+
+    expect(
+      sumBudgetMonthIncome(
+        [mother, batico, payrollTx("2025-07-28", 3200)],
+        new Date("2025-08-15T12:00:00Z"),
+        options,
+      ),
+    ).toBe(3400);
+  });
+
+  it("keeps tracked income in booking month even with payroll shift", () => {
+    const mother = payrollTx("2025-07-28", 200);
+    mother.description = "VIREMENT EN VOTRE FAVEUR DE MME MARTIN CLAIRE";
+    const options = {
+      ...payrollOptions,
+      incomeSources: [
+        {
+          id: "claire",
+          label: "Claire",
+          keywords: ["MARTIN CLAIRE"],
+          excludeKeywords: [],
+          requireRoundAmount: true,
+        },
+      ],
+    };
+    expect(getIncomeMonthKey(mother, options)).toBe("2025-07");
+  });
+
   it("shifts across year boundary", () => {
     expect(shiftMonthKey("2025-12", 1)).toBe("2026-01");
     expect(getIncomeMonthKey(payrollTx("2025-12-30", 3000), payrollOptions)).toBe(
