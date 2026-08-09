@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   isPayrollTransfer,
+  isTrackedIncomeTransfer,
   isTrackedOutgoingTransfer,
   isTrackedPersonTransfer,
 } from "./tracked-transfers";
@@ -90,6 +91,82 @@ describe("isTrackedPersonTransfer", () => {
         "MARTIN CLAIRE",
       ),
     ).toBe(true);
+  });
+});
+
+describe("isTrackedIncomeTransfer", () => {
+  const claire = {
+    keywords: ["MARTIN CLAIRE", "MME MARTIN CLAIRE"],
+    excludeKeywords: ["BATICO"],
+    requireRoundAmount: true,
+  };
+
+  it("matches round incoming transfers from mother labels", () => {
+    expect(
+      isTrackedIncomeTransfer(
+        tx({
+          amount: 500,
+          description: "VIREMENT EN VOTRE FAVEUR DE MME MARTIN CLAIRE",
+        }),
+        claire,
+      ),
+    ).toBe(true);
+    expect(
+      isTrackedIncomeTransfer(
+        tx({
+          amount: 200,
+          description:
+            "VIREMENT EN VOTRE FAVEUR VIR INST de MARTIN CLAIRE de MARTIN CLAIRE",
+        }),
+        claire,
+      ),
+    ).toBe(true);
+  });
+
+  it("rejects BATICO earmarked transfers and cancellations", () => {
+    expect(
+      isTrackedIncomeTransfer(
+        tx({
+          amount: 5000,
+          description:
+            "VIREMENT EN VOTRE FAVEUR BATICO MME MARTIN CLAIRE BATICO",
+        }),
+        claire,
+      ),
+    ).toBe(false);
+    expect(
+      isTrackedIncomeTransfer(
+        tx({
+          amount: 5000,
+          description: "ANNUL. OPE. DEBITRICES VIR INST vers Claire MARTIN",
+        }),
+        claire,
+      ),
+    ).toBe(false);
+  });
+
+  it("rejects non-round amounts when required", () => {
+    expect(
+      isTrackedIncomeTransfer(
+        tx({
+          amount: 123.45,
+          description: "VIREMENT EN VOTRE FAVEUR DE MME MARTIN CLAIRE",
+        }),
+        claire,
+      ),
+    ).toBe(false);
+  });
+
+  it("does not treat mother transfers as payroll", () => {
+    expect(
+      isPayrollTransfer(
+        tx({
+          amount: 500,
+          description: "VIREMENT EN VOTRE FAVEUR DE MME MARTIN CLAIRE",
+        }),
+        "ACME",
+      ),
+    ).toBe(false);
   });
 });
 

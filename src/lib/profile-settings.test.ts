@@ -21,7 +21,17 @@ describe("normalizeProfileSettings", () => {
     expect(settings.modules.payroll).toBe(true);
     expect(settings.payroll.keyword).toBe("ACME");
     expect(settings.payroll.budgetShiftMonths).toBe(0);
+    expect(settings.trackedIncomeSources).toEqual([
+      {
+        id: "claire-martin-claire-0",
+        label: "Claire",
+        keywords: ["MARTIN CLAIRE"],
+        excludeKeywords: [],
+        requireRoundAmount: true,
+      },
+    ]);
     expect(settings.trackedPerson.label).toBe("Claire");
+    expect(settings.trackedPerson.keyword).toBe("MARTIN CLAIRE");
   });
 
   it("normalizes multiple outgoing recipients in parallel", () => {
@@ -42,6 +52,30 @@ describe("normalizeProfileSettings", () => {
         keyword: "MARTIN ARTHUR",
       },
       { id: "emma", label: "Emma", keyword: "MARTIN EMMA" },
+    ]);
+  });
+
+  it("normalizes multiple income sources with keywords and exclusions", () => {
+    const settings = normalizeProfileSettings({
+      modules: { trackedPerson: true },
+      trackedIncomeSources: [
+        {
+          label: " Claire ",
+          keywords: ["MARTIN CLAIRE", "MME MARTIN CLAIRE"],
+          excludeKeywords: [" BATICO "],
+          requireRoundAmount: true,
+        },
+      ],
+    });
+
+    expect(settings.trackedIncomeSources).toEqual([
+      {
+        id: expect.stringMatching(/^claire-/),
+        label: "Claire",
+        keywords: ["MARTIN CLAIRE", "MME MARTIN CLAIRE"],
+        excludeKeywords: ["BATICO"],
+        requireRoundAmount: true,
+      },
     ]);
   });
 });
