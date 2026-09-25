@@ -5,6 +5,8 @@ import {
   isCrossSpaceTransfer,
   isNeutralTransfer,
   matchAccountTransfer,
+  suggestTransferKeyword,
+  withManualBalances,
 } from "./account-transfers";
 import type { Account, Space, TransactionWithAccount } from "@/types/database";
 
@@ -279,5 +281,76 @@ describe("virements et espaces", () => {
 
     expect(row.account_transfer?.counterpart_space_id).toBeNull();
     expect(isNeutralTransfer(row)).toBe(true);
+  });
+});
+
+describe("comptes manuels (pockets)", () => {
+  const pocket: Account = {
+    ...account("pocket", "Pocket vacances", "partage"),
+    external_uid: null,
+    match_keywords: ["MB:4fb9b4a7-d670-4dad-bcb4-ed5f40e9904a"],
+    base_balance: 0,
+  };
+  const withPocket = [...accounts, pocket];
+
+  it("recognises a pocket by its label fragment", () => {
+    // Le libellé commence par une note libre : seul le fragment compte.
+    expect(
+      matchAccountTransfer(
+        tx(
+          "joint",
+          "Parking + taxe séjour hôtel paris To EUR MB:4fb9b4a7-d670-4dad-bcb4-ed5f40e9904a",
+          -72,
+        ),
+        withPocket,
+      ),
+    ).toEqual({ kind: "counterpart", account: pocket });
+  });
+
+  it("prefers the explicit fragment over the holder's name", () => {
+    expect(
+      matchAccountTransfer(
+        tx(
+          "ca",
+          "VIREMENT EMIS WEB M. MARTIN ARTHUR MB:4fb9b4a7-d670-4dad-bcb4-ed5f40e9904a",
+          -50,
+        ),
+        withPocket,
+      ),
+    ).toEqual({ kind: "counterpart", account: pocket });
+  });
+
+  it("rebuilds the pocket balance from the transfers it receives", () => {
+    const annotated = annotateAccountTransfers(
+      [
+        tx("joint", "To EUR MB:4fb9b4a7-d670-4dad-bcb4-ed5f40e9904a", -72),
+        tx("joint", "From EUR MB:4fb9b4a7-d670-4dad-bcb4-ed5f40e9904a", 20),
+      ],
+      withPocket,
+      spaces,
+    );
+
+    const [rebuilt] = withManualBalances([pocket], annotated);
+    // 72 € mis de côté, 20 € repris.
+    expect(rebuilt.balance).toBe(52);
+  });
+
+  it("leaves bank accounts' balances alone", () => {
+    const [bank] = withManualBalances([ca], []);
+    expect(bank.balance).toBe(ca.balance);
+  });
+});
+
+describe("suggestTransferKeyword", () => {
+  it("keeps the stable identifier and drops the free-form note", () => {
+    expect(
+      suggestTransferKeyword(
+        "Parking + taxe séjour hôtel paris To EUR MB:4fb9b4a7-d670-4dad-bcb4-ed5f40e9904a",
+      ),
+    ).toBe("MB:4fb9b4a7-d670-4dad-bcb4-ed5f40e9904a");
+  });
+
+  it("falls back to the whole label when there is no identifier", () => {
+    expect(suggestTransferKeyword("  To EUR  ")).toBe("To EUR");
   });
 });
