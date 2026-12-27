@@ -2,15 +2,18 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { ArrowDownLeft, ArrowUpRight, Wallet } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { KpiCard } from "@/components/features/kpi-card";
+import { OutlookPanel } from "@/components/features/outlook-panel";
 import { SpendingChart } from "@/components/features/spending-chart";
 import { TransactionsTable } from "@/components/features/transactions-table";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { listBankAlerts } from "@/lib/enable-banking/health";
 import {
   buildMonthlySpending,
   getCurrentMonthTransactions,
   sumAccountBalances,
 } from "@/lib/finance/aggregates";
+import { buildOutlook, todayInParis } from "@/lib/finance/outlook";
 import {
   budgetExpenseAmount,
   sumBudgetMonthIncome,
@@ -30,15 +33,25 @@ export default async function DashboardPage({
   setRequestLocale(locale);
   const t = await getTranslations("dashboard");
 
-  const [{ accounts, transactions, categories, monthlySpending, isDemo }, profileSettings] =
-    await Promise.all([
-      getFinanceData(locale, {
-        savingsAdjustments: false,
-        dismissedSuggestions: false,
-        bankConnection: false,
-      }),
-      getProfileSettings(),
-    ]);
+  const [
+    {
+      accounts,
+      allAccounts,
+      transactions,
+      categories,
+      monthlySpending,
+      recurringPayments,
+      bankConnections,
+      isDemo,
+    },
+    profileSettings,
+  ] = await Promise.all([
+    getFinanceData(locale, {
+      savingsAdjustments: false,
+      dismissedSuggestions: false,
+    }),
+    getProfileSettings(),
+  ]);
 
   // Ce qui est disponible, pas ce qui est possédé : une mise de côté a sa
   // place dans le patrimoine, pas dans le solde d'un tableau de bord qui sert
@@ -72,6 +85,14 @@ export default async function DashboardPage({
   );
   const income = sumBudgetMonthIncome(transactions, new Date(), payrollOptions);
 
+  const outlook = buildOutlook({
+    transactions,
+    accounts: spendableAccounts,
+    rules: recurringPayments,
+    payrollKeyword: profileSettings.payroll.keyword,
+    today: todayInParis(),
+  });
+
   const recent = [...transactions]
     .sort((a, b) => b.booking_date.localeCompare(a.booking_date))
     .slice(0, 5);
@@ -86,6 +107,15 @@ export default async function DashboardPage({
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">{t("title")}</h1>
       </div>
+
+      <OutlookPanel
+        outlook={outlook}
+        alerts={listBankAlerts(bankConnections, allAccounts)}
+        accountLabels={
+          new Map(accounts.map((account) => [account.id, accountLabel(account)]))
+        }
+        locale={locale}
+      />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <KpiCard

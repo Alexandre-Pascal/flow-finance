@@ -14,18 +14,9 @@ import { getFinanceData } from "@/lib/finance/queries";
 import { getProfileSettings } from "@/lib/get-profile-settings";
 import { listRecurringClusterSuggestions } from "@/lib/finance/recurring-suggestions";
 import { CONNECT_ASPSPS } from "@/lib/enable-banking/aspsps";
+import { isConsentOver } from "@/lib/enable-banking/health";
 import { isEnableBankingConfigured } from "@/lib/enable-banking/jwt";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
-import type { BankConnection } from "@/types/database";
-
-function isConsentOver(connection: BankConnection): boolean {
-  return (
-    connection.status === "expired" ||
-    connection.status === "revoked" ||
-    (connection.valid_until !== null &&
-      new Date(connection.valid_until) < new Date())
-  );
-}
 
 export default async function SettingsPage({
   params,

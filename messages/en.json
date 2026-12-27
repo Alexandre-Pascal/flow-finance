@@ -44,6 +44,27 @@
     "balanceBreakdown": "Breakdown by account",
     "balanceExcludesSavings": "Excluding money set aside"
   },
+  "outlook": {
+    "title": "Until payday",
+    "untilPayday": "Left to spend until payday",
+    "untilDays": "Left to spend over {days} days",
+    "detail": "{balance} in your accounts, minus {committed} about to leave",
+    "detailNone": "{balance} in your accounts, no payment expected before then",
+    "perDay": "{amount} a day for {days, plural, one {# day} other {# days}}",
+    "payday": "payday expected around {date}",
+    "upcoming": "Coming up",
+    "payroll": "Salary",
+    "late": "Due",
+    "empty": "No upcoming payment found for this period.",
+    "shortfall": "{account} would drop to {balance} on {date}. Top it up before then.",
+    "alert": {
+      "expired": "{bank}: consent expired on {date}, amounts are no longer up to date.",
+      "stale": "{bank}: last synced on {date}, amounts may be behind.",
+      "expiring": "{bank}: consent expires on {date}.",
+      "unknownBank": "Bank",
+      "fix": "Open settings"
+    }
+  },
   "analytics": {
     "title": "Analytics",
     "subtitle": "Compare your income and spending month by month.",

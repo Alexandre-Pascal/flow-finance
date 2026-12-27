@@ -44,6 +44,27 @@
     "balanceBreakdown": "Répartition par compte",
     "balanceExcludesSavings": "Hors mises de côté"
   },
+  "outlook": {
+    "title": "D'ici la paie",
+    "untilPayday": "À dépenser d'ici la paie",
+    "untilDays": "À dépenser sur {days} jours",
+    "detail": "{balance} sur vos comptes, moins {committed} qui vont partir",
+    "detailNone": "{balance} sur vos comptes, aucun prélèvement prévu d'ici là",
+    "perDay": "{amount} par jour pendant {days, plural, one {# jour} other {# jours}}",
+    "payday": "paie attendue vers le {date}",
+    "upcoming": "Ce qui arrive",
+    "payroll": "Salaire",
+    "late": "Attendu",
+    "empty": "Aucune échéance reconnue sur cette période.",
+    "shortfall": "{account} passerait à {balance} le {date}. Pensez à l’alimenter avant.",
+    "alert": {
+      "expired": "{bank} : consentement expiré depuis le {date}, les montants ne sont plus à jour.",
+      "stale": "{bank} : dernière synchronisation le {date}, les montants peuvent être en retard.",
+      "expiring": "{bank} : le consentement expire le {date}.",
+      "unknownBank": "Banque",
+      "fix": "Ouvrir les paramètres"
+    }
+  },
   "analytics": {
     "title": "Analyses",
     "subtitle": "Comparez vos revenus et dépenses mois par mois.",
