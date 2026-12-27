@@ -67,13 +67,24 @@ export async function POST(request: Request) {
 
     const users = [...new Set(connections?.map((c) => c.user_id) ?? [])];
     let total = 0;
+    let failedAccounts = 0;
+    let failedUsers = 0;
 
     for (const uid of users) {
-      const result = await syncUserFinanceData(uid, "default", admin);
-      total += result.synced;
+      try {
+        const result = await syncUserFinanceData(uid, "default", admin);
+        total += result.synced;
+        failedAccounts += result.failed;
+      } catch (error) {
+        console.error(`[bank/sync] user ${uid} failed`, error);
+        failedUsers += 1;
+      }
     }
 
-    return NextResponse.json({ synced: total, users: users.length });
+    return NextResponse.json(
+      { synced: total, users: users.length, failedAccounts, failedUsers },
+      { status: failedUsers > 0 ? 500 : 200 },
+    );
   }
 
   const {
@@ -94,8 +105,12 @@ export async function POST(request: Request) {
     if (result.remapped > 0) {
       params.set("remapped", String(result.remapped));
     }
+    if (result.failed > 0) {
+      params.set("failed", String(result.failed));
+    }
     return NextResponse.redirect(`${origin}/${locale}/settings?${params.toString()}`);
-  } catch {
+  } catch (error) {
+    console.error("[bank/sync] manual sync failed", error);
     return NextResponse.redirect(`${origin}/${locale}/settings?error=sync`);
   }
 }

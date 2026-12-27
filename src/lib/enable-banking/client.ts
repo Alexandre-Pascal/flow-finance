@@ -14,6 +14,48 @@ import type {
 
 const API_BASE = "https://api.enablebanking.com";
 
+/** Session définitivement close : seule une reconnexion peut la rétablir. */
+const SESSION_OVER_CODES = [
+  "CLOSED_SESSION",
+  "EXPIRED_SESSION",
+  "REVOKED_SESSION",
+];
+
+export class EnableBankingError extends Error {
+  constructor(
+    message: string,
+    readonly code: string | null,
+  ) {
+    super(message);
+    this.name = "EnableBankingError";
+  }
+}
+
+export function isSessionOverError(error: unknown): boolean {
+  return (
+    error instanceof EnableBankingError &&
+    error.code !== null &&
+    SESSION_OVER_CODES.includes(error.code)
+  );
+}
+
+async function toApiError(
+  operation: string,
+  response: Response,
+): Promise<EnableBankingError> {
+  const body = await response.text();
+  let code: string | null = null;
+  try {
+    code = JSON.parse(body).error ?? null;
+  } catch {
+    // Réponse non JSON (passerelle, proxy) : pas de code exploitable.
+  }
+  return new EnableBankingError(
+    `Enable Banking ${operation} failed: ${response.status} ${body}`,
+    code,
+  );
+}
+
 async function getAuthHeaders(): Promise<HeadersInit> {
   const appId = process.env.ENABLE_BANKING_APP_ID;
 
@@ -53,8 +95,7 @@ export async function startAuthorization(params: {
   });
 
   if (!response.ok) {
-    const body = await response.text();
-    throw new Error(`Enable Banking auth failed: ${response.status} ${body}`);
+    throw await toApiError("auth", response);
   }
 
   return response.json();
@@ -75,10 +116,7 @@ export async function createSession(
   });
 
   if (!response.ok) {
-    const body = await response.text();
-    throw new Error(
-      `Enable Banking session failed: ${response.status} ${body}`,
-    );
+    throw await toApiError("session", response);
   }
 
   return response.json();
@@ -114,10 +152,7 @@ export async function fetchTransactions(
   const response = await fetch(url, { headers });
 
   if (!response.ok) {
-    const body = await response.text();
-    throw new Error(
-      `Enable Banking transactions failed: ${response.status} ${body}`,
-    );
+    throw await toApiError("transactions", response);
   }
 
   return response.json();
@@ -135,10 +170,7 @@ export async function fetchBalances(
   });
 
   if (!response.ok) {
-    const body = await response.text();
-    throw new Error(
-      `Enable Banking balances failed: ${response.status} ${body}`,
-    );
+    throw await toApiError("balances", response);
   }
 
   return response.json();

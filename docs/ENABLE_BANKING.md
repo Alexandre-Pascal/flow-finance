@@ -88,7 +88,7 @@ Le cron (`strategy=default`) utilise `accounts.last_transactions_synced_at` (pas
 
 | Limite | Détail |
 |--------|--------|
-| Consentement | ~180 jours, reconnexion manuelle |
+| Consentement | ~180 jours, puis Paramètres → « Reconnecter » (comptes et historique conservés) |
 | Historique | Souvent 90j en sync background après fenêtre initiale |
 | Mode restreint | Uniquement les comptes que **vous** avez liés dans le Control Panel |
 | Coût | 0 € en usage perso restreint |

@@ -13,8 +13,19 @@ import { getAppUser } from "@/lib/auth";
 import { getFinanceData } from "@/lib/finance/queries";
 import { getProfileSettings } from "@/lib/get-profile-settings";
 import { listRecurringClusterSuggestions } from "@/lib/finance/recurring-suggestions";
+import { CONNECT_ASPSPS } from "@/lib/enable-banking/aspsps";
 import { isEnableBankingConfigured } from "@/lib/enable-banking/jwt";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
+import type { BankConnection } from "@/types/database";
+
+function isConsentOver(connection: BankConnection): boolean {
+  return (
+    connection.status === "expired" ||
+    connection.status === "revoked" ||
+    (connection.valid_until !== null &&
+      new Date(connection.valid_until) < new Date())
+  );
+}
 
 export default async function SettingsPage({
   params,
@@ -24,12 +35,13 @@ export default async function SettingsPage({
   searchParams: Promise<{
     synced?: string;
     remapped?: string;
+    failed?: string;
     connected?: string;
     error?: string;
   }>;
 }) {
   const { locale } = await params;
-  const { synced, remapped, connected, error } = await searchParams;
+  const { synced, remapped, failed, connected, error } = await searchParams;
   setRequestLocale(locale);
   const t = await getTranslations("settings");
   const tNav = await getTranslations("nav");
@@ -89,6 +101,11 @@ export default async function SettingsPage({
             : t("syncSuccess", { count: Number(synced) })}
         </p>
       ) : null}
+      {failed ? (
+        <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          {t("syncPartialError", { count: Number(failed) })}
+        </p>
+      ) : null}
       {error === "auth" ? (
         <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           {t("connectAuthError")}
@@ -142,7 +159,13 @@ export default async function SettingsPage({
           </div>
           {bankConnections.length > 0 ? (
             <ul className="space-y-1">
-              {bankConnections.map((connection) => (
+              {bankConnections.map((connection) => {
+                const expired = isConsentOver(connection);
+                const aspspId = CONNECT_ASPSPS.find(
+                  (aspsp) => aspsp.name === connection.aspsp_name,
+                )?.id;
+
+                return (
                 <li
                   key={connection.id}
                   className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm text-muted-foreground"
@@ -152,7 +175,21 @@ export default async function SettingsPage({
                       ? t("aspspConnected", { name: connection.aspsp_name })
                       : t("bankConnected")}
                   </span>
-                  {connection.valid_until ? (
+                  {expired ? (
+                    <span className="flex items-baseline gap-2 text-xs text-destructive">
+                      {t("consentExpired")}
+                      {bankReady && aspspId ? (
+                        // Route API qui redirige vers la banque : pas de <Link>,
+                        // qui la préchargerait.
+                        <a
+                          href={`/api/bank/connect?aspsp=${aspspId}`}
+                          className="font-medium underline underline-offset-2"
+                        >
+                          {t("reconnectBank")}
+                        </a>
+                      ) : null}
+                    </span>
+                  ) : connection.valid_until ? (
                     <span className="text-xs">
                       {t("consentExpires", {
                         date: new Date(
@@ -162,7 +199,8 @@ export default async function SettingsPage({
                     </span>
                   ) : null}
                 </li>
-              ))}
+                );
+              })}
             </ul>
           ) : null}
           {isBankLinked && !hasSyncedAccounts ? (

@@ -4,7 +4,11 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { fetchBalances, fetchTransactions } from "@/lib/enable-banking/client";
+import {
+  fetchBalances,
+  fetchTransactions,
+  isSessionOverError,
+} from "@/lib/enable-banking/client";
 import {
   mapEnableBankingTransaction,
   mapEnableBankingTransactions,
@@ -50,35 +54,90 @@ function sortStoredTransactions<
   });
 }
 
+interface SyncableAccount {
+  id: string;
+  external_uid: string;
+  connection_id: string | null;
+  last_transactions_synced_at: string | null;
+}
+
+/**
+ * Comptes interrogeables : ceux dont le consentement est terminé attendent une
+ * reconnexion.
+ */
+async function loadSyncableAccounts(
+  supabase: SupabaseClient,
+  userId: string,
+): Promise<SyncableAccount[]> {
+  const [accounts, endedConnections] = await Promise.all([
+    supabase
+      .from("accounts")
+      .select("id, external_uid, connection_id, last_transactions_synced_at")
+      .eq("user_id", userId)
+      .not("external_uid", "is", null),
+    supabase
+      .from("bank_connections")
+      .select("id")
+      .eq("user_id", userId)
+      .in("status", ["expired", "revoked"]),
+  ]);
+
+  if (accounts.error) throw accounts.error;
+  if (endedConnections.error) throw endedConnections.error;
+
+  const endedIds = new Set(endedConnections.data.map((row) => row.id));
+  return (accounts.data as SyncableAccount[]).filter(
+    (account) => !endedIds.has(account.connection_id),
+  );
+}
+
+/**
+ * Consigne l'échec d'un compte sans interrompre les autres : une banque
+ * indisponible ne doit pas figer celles qui répondent.
+ */
+async function handleAccountFailure(
+  supabase: SupabaseClient,
+  account: SyncableAccount,
+  error: unknown,
+): Promise<void> {
+  console.error(`[bank/sync] account ${account.id} failed`, error);
+
+  if (account.connection_id && isSessionOverError(error)) {
+    const { error: statusError } = await supabase
+      .from("bank_connections")
+      .update({ status: "expired" })
+      .eq("id", account.connection_id);
+    if (statusError) throw statusError;
+  }
+}
+
 /**
  * Met à jour les soldes de tous les comptes liés à Enable Banking.
  */
 export async function refreshAccountBalances(
   userId: string,
   supabaseClient?: SupabaseClient,
-): Promise<{ updated: number }> {
+): Promise<{ updated: number; failedIds: string[] }> {
   const supabase = supabaseClient ?? (await createClient());
 
   if (!supabase) {
     throw new Error("Supabase is not configured.");
   }
 
-  const { data: accounts, error: accountsError } = await supabase
-    .from("accounts")
-    .select("id, external_uid")
-    .eq("user_id", userId)
-    .not("external_uid", "is", null);
-
-  if (accountsError) throw accountsError;
-  if (!accounts?.length) return { updated: 0 };
-
+  const accounts = await loadSyncableAccounts(supabase, userId);
+  const failedIds: string[] = [];
   let updated = 0;
 
   for (const account of accounts) {
-    if (!account.external_uid) continue;
-
-    const { balances } = await fetchBalances(account.external_uid);
-    const balance = pickAccountBalance(balances);
+    let balance: number;
+    try {
+      const { balances } = await fetchBalances(account.external_uid);
+      balance = pickAccountBalance(balances);
+    } catch (error) {
+      await handleAccountFailure(supabase, account, error);
+      failedIds.push(account.id);
+      continue;
+    }
 
     const { error } = await supabase
       .from("accounts")
@@ -89,7 +148,7 @@ export async function refreshAccountBalances(
     updated += 1;
   }
 
-  return { updated };
+  return { updated, failedIds };
 }
 
 /**
@@ -159,28 +218,21 @@ export async function syncUserTransactions(
   userId: string,
   strategy: "default" | "longest" = "default",
   supabaseClient?: SupabaseClient,
-): Promise<{ synced: number }> {
+): Promise<{ synced: number; failedIds: string[] }> {
   const supabase = supabaseClient ?? (await createClient());
 
   if (!supabase) {
     throw new Error("Supabase is not configured.");
   }
 
-  const { data: accounts, error: accountsError } = await supabase
-    .from("accounts")
-    .select("id, external_uid, last_transactions_synced_at")
-    .eq("user_id", userId)
-    .not("external_uid", "is", null);
-
-  if (accountsError) throw accountsError;
-  if (!accounts?.length) return { synced: 0 };
+  const accounts = await loadSyncableAccounts(supabase, userId);
+  const failedIds: string[] = [];
+  if (!accounts.length) return { synced: 0, failedIds };
 
   const creditKeywords = await loadPayrollCreditKeywords(supabase, userId);
   let synced = 0;
 
   for (const account of accounts) {
-    if (!account.external_uid) continue;
-
     const dateFrom = computeTransactionDateFrom(
       account.last_transactions_synced_at,
       strategy,
@@ -190,16 +242,22 @@ export async function syncUserTransactions(
     let continuationKey: string | undefined;
     let hasMore = true;
 
-    while (hasMore) {
-      const response = await fetchTransactions(account.external_uid, {
-        dateFrom,
-        strategy,
-        continuationKey,
-      });
+    try {
+      while (hasMore) {
+        const response = await fetchTransactions(account.external_uid, {
+          dateFrom,
+          strategy,
+          continuationKey,
+        });
 
-      apiTransactions.push(...response.transactions);
-      continuationKey = response.continuation_key ?? undefined;
-      hasMore = Boolean(continuationKey);
+        apiTransactions.push(...response.transactions);
+        continuationKey = response.continuation_key ?? undefined;
+        hasMore = Boolean(continuationKey);
+      }
+    } catch (error) {
+      await handleAccountFailure(supabase, account, error);
+      failedIds.push(account.id);
+      continue;
     }
 
     const rows = mapEnableBankingTransactions(
@@ -226,7 +284,7 @@ export async function syncUserTransactions(
     if (syncTimestampError) throw syncTimestampError;
   }
 
-  return { synced };
+  return { synced, failedIds };
 }
 
 /**
@@ -237,8 +295,13 @@ export async function syncUserFinanceData(
   strategy: "default" | "longest" = "default",
   supabaseClient?: SupabaseClient,
 ) {
-  await refreshAccountBalances(userId, supabaseClient);
-  const { synced } = await syncUserTransactions(userId, strategy, supabaseClient);
+  const balances = await refreshAccountBalances(userId, supabaseClient);
+  const { synced, failedIds } = await syncUserTransactions(
+    userId,
+    strategy,
+    supabaseClient,
+  );
+  const failed = new Set([...balances.failedIds, ...failedIds]).size;
   const { remapped } =
     strategy === "longest"
       ? await remapStoredTransactions(userId, supabaseClient)
@@ -254,5 +317,5 @@ export async function syncUserFinanceData(
     await rematchCategoriesForUser(userId, supabaseClient);
   }
 
-  return { synced, remapped, matched };
+  return { synced, remapped, matched, failed };
 }
