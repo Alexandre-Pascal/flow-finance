@@ -1,4 +1,3 @@
-import { readFileSync } from "fs";
 import { describe, expect, it } from "vitest";
 import { parsePeaImportFile } from "@/lib/pea/import";
 
@@ -60,18 +59,5 @@ describe("parsePeaImportFile", () => {
         costBasisEur: 199.29,
       },
     ]);
-  });
-
-  it("parse le fichier d'export réel téléchargé", () => {
-    const content = readFileSync(
-      "/Users/arthur/Downloads/Exportation de transactions 3.csv",
-      "utf8",
-    );
-    const result = parsePeaImportFile(content);
-    expect(result.positions[0]).toMatchObject({
-      isin: "IE0002XZSHO1",
-      quantity: 29,
-      costBasisEur: 199.29,
-    });
   });
 });
