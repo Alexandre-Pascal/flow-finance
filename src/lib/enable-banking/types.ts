@@ -36,6 +36,7 @@ export interface EnableBankingSessionResponse {
 export interface EnableBankingTransactionResource {
   entry_reference?: string;
   booking_date?: string;
+  value_date?: string;
   credit_debit_indicator?: string;
   transaction_amount?: {
     amount: string;
@@ -87,11 +88,25 @@ export function pickAccountBalance(
   return first ? Number(first) : 0;
 }
 
+/**
+ * Date comptable, ou date de valeur quand la banque n'en donne pas de vraie :
+ * le Crédit Agricole envoie parfois « 1970-01-01 », la date zéro des machines.
+ */
+export function resolveBookingDate(
+  tx: EnableBankingTransactionResource,
+): string | undefined {
+  return tx.booking_date && tx.booking_date > "1970-01-01"
+    ? tx.booking_date
+    : tx.value_date;
+}
+
 function sortTransactionsChronologically(
   transactions: EnableBankingTransactionResource[],
 ): EnableBankingTransactionResource[] {
   return [...transactions].sort((a, b) => {
-    const dateCompare = (a.booking_date ?? "").localeCompare(b.booking_date ?? "");
+    const dateCompare = (resolveBookingDate(a) ?? "").localeCompare(
+      resolveBookingDate(b) ?? "",
+    );
     if (dateCompare !== 0) return dateCompare;
     return (a.entry_reference ?? "").localeCompare(b.entry_reference ?? "");
   });
@@ -134,7 +149,7 @@ export function mapEnableBankingTransaction(
 
   return {
     entry_reference: tx.entry_reference ?? `${tx.booking_date}-${amount}-${description}`,
-    booking_date: tx.booking_date ?? new Date().toISOString().slice(0, 10),
+    booking_date: resolveBookingDate(tx) ?? new Date().toISOString().slice(0, 10),
     amount,
     currency: tx.transaction_amount?.currency ?? "EUR",
     description,

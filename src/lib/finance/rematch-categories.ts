@@ -11,6 +11,7 @@ import {
   syncDefaultCategories,
 } from "@/lib/finance/expense-categories";
 import type { Category } from "@/types/database";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -69,23 +70,23 @@ export async function rematchCategoriesForUser(
 
   const accountIds = accounts.map((account) => String(account.id));
 
-  // Une seule requête pour tous les comptes, au lieu d'une par compte.
-  let query = supabase
-    .from("transactions")
-    .select("id, amount, description, category_id")
-    .in("account_id", accountIds)
-    .lt("amount", 0)
-    .eq("category_manual", false)
-    .is("recurring_payment_id", null);
+  // Tous les comptes à la fois, au lieu d'une requête par compte.
+  const { data: transactions, error } = await fetchAllRows((from, to) => {
+    const query = supabase
+      .from("transactions")
+      .select("id, amount, description, category_id")
+      .in("account_id", accountIds)
+      .lt("amount", 0)
+      .eq("category_manual", false)
+      .is("recurring_payment_id", null);
 
-  if (options?.onlyUncategorized) {
-    query = query.is("category_id", null);
-  }
-
-  const { data: transactions, error } = await query;
+    return (options?.onlyUncategorized ? query.is("category_id", null) : query)
+      .order("id")
+      .range(from, to);
+  });
 
   if (error) throw error;
-  if (!transactions?.length) {
+  if (!transactions.length) {
     return { matched: 0 };
   }
 

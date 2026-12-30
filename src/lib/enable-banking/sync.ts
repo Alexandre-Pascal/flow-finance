@@ -20,6 +20,7 @@ import { inferIndicatorsFromBalanceSequence } from "@/lib/enable-banking/transac
 import { rematchRecurringPaymentsForUser } from "@/lib/finance/rematch-recurring-payments";
 import { rematchCategoriesForUser } from "@/lib/finance/rematch-categories";
 import { normalizeProfileSettings } from "@/lib/profile-settings";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { createClient } from "@/lib/supabase/server";
 
 async function loadPayrollCreditKeywords(
@@ -176,14 +177,18 @@ export async function remapStoredTransactions(
   let remapped = 0;
 
   for (const account of accounts) {
-    const { data: rows, error } = await supabase
-      .from("transactions")
-      .select("id, booking_date, entry_reference, raw_json")
-      .eq("account_id", account.id)
-      .not("raw_json", "is", null);
+    const { data: rows, error } = await fetchAllRows((from, to) =>
+      supabase
+        .from("transactions")
+        .select("id, booking_date, entry_reference, raw_json")
+        .eq("account_id", account.id)
+        .not("raw_json", "is", null)
+        .order("id")
+        .range(from, to),
+    );
 
     if (error) throw error;
-    if (!rows?.length) continue;
+    if (!rows.length) continue;
 
     const sortedRows = sortStoredTransactions(rows);
     const rawTransactions = sortedRows.map(

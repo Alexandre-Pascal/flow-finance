@@ -11,6 +11,7 @@ import {
 import { matchAccountTransfer } from "@/lib/finance/account-transfers";
 import { defaultSpace, mapSpace } from "@/lib/finance/spaces";
 import type { Account } from "@/types/database";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -75,18 +76,22 @@ export async function rematchRecurringPaymentsForUser(
 
   const accountIds = accounts.map((account) => String(account.id));
 
-  // Une seule requête pour tous les comptes, au lieu d'une par compte.
-  const { data: transactions, error } = await supabase
-    .from("transactions")
-    .select(
-      "id, account_id, amount, description, booking_date, recurring_payment_id, transfer_account_id, transfer_manual",
-    )
-    .in("account_id", accountIds)
-    .lt("amount", 0)
-    .eq("recurring_payment_manual", false);
+  // Tous les comptes à la fois, au lieu d'une requête par compte.
+  const { data: transactions, error } = await fetchAllRows((from, to) =>
+    supabase
+      .from("transactions")
+      .select(
+        "id, account_id, amount, description, booking_date, recurring_payment_id, transfer_account_id, transfer_manual",
+      )
+      .in("account_id", accountIds)
+      .lt("amount", 0)
+      .eq("recurring_payment_manual", false)
+      .order("id")
+      .range(from, to),
+  );
 
   if (error) throw error;
-  if (!transactions?.length) {
+  if (!transactions.length) {
     return { matched: 0 };
   }
 

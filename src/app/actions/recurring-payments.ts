@@ -24,6 +24,7 @@ import {
 } from "@/lib/finance/recurring-payments";
 import { rematchRecurringPaymentsForUser } from "@/lib/finance/rematch-recurring-payments";
 import { getActiveSpace } from "@/lib/get-active-space";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { createClient } from "@/lib/supabase/server";
 import type { RecurringPayment } from "@/types/database";
 
@@ -83,15 +84,19 @@ async function loadUserTransactionsForValidation(
   const accountIds = accounts.map((account) => account.id);
   const accountById = new Map(accounts.map((account) => [account.id, account]));
 
-  const { data: rows, error } = await supabase
-    .from("transactions")
-    .select("id, account_id, amount, description, booking_date, recurring_payment_id")
-    .in("account_id", accountIds)
-    .lt("amount", 0);
+  const { data: rows, error } = await fetchAllRows((from, to) =>
+    supabase
+      .from("transactions")
+      .select("id, account_id, amount, description, booking_date, recurring_payment_id")
+      .in("account_id", accountIds)
+      .lt("amount", 0)
+      .order("id")
+      .range(from, to),
+  );
 
   if (error) throw error;
 
-  return (rows ?? []).map((row) => ({
+  return rows.map((row) => ({
     id: String(row.id),
     account_id: String(row.account_id),
     amount: Number(row.amount),

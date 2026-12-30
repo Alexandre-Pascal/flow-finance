@@ -37,6 +37,7 @@ import {
   MOCK_MONTHLY_SPENDING,
   MOCK_TRANSACTIONS,
 } from "@/lib/mock-data";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { createClient } from "@/lib/supabase/server";
 import type {
   Account,
@@ -252,28 +253,25 @@ async function fetchTransactionRows(
   supabase: SupabaseServerClient,
   accountIds: string[],
 ): Promise<{ rows: Record<string, unknown>[]; error: unknown }> {
-  const { data, error } = await supabase
-    .from("transactions")
-    .select(TRANSACTION_COLUMNS)
-    .in("account_id", accountIds)
-    .order("booking_date", { ascending: false });
+  const fetchColumns = (columns: string) =>
+    fetchAllRows((from, to) =>
+      supabase
+        .from("transactions")
+        .select(columns)
+        .in("account_id", accountIds)
+        .order("booking_date", { ascending: false })
+        .order("id")
+        .range(from, to),
+    );
 
-  if (!error) {
-    return {
-      rows: (data ?? []) as unknown as Record<string, unknown>[],
-      error: null,
-    };
+  let result = await fetchColumns(TRANSACTION_COLUMNS);
+  if (result.error) {
+    result = await fetchColumns("*");
   }
 
-  const { data: fallback, error: fallbackError } = await supabase
-    .from("transactions")
-    .select("*")
-    .in("account_id", accountIds)
-    .order("booking_date", { ascending: false });
-
   return {
-    rows: (fallback ?? []) as Record<string, unknown>[],
-    error: fallbackError,
+    rows: result.data as unknown as Record<string, unknown>[],
+    error: result.error,
   };
 }
 
