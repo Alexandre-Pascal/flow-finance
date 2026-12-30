@@ -78,13 +78,22 @@ export async function OutlookPanel({
               })}
             </p>
             <p className="text-sm">
-              {t("perDay", {
-                amount: formatCurrency(outlook.perDay, locale),
-                days: outlook.days,
-              })}
-              {outlook.payday
-                ? ` · ${t("payday", { date: formatDay(outlook.payday, locale) })}`
-                : null}
+              {[
+                // Sur une seule journée, le budget par jour répète le total.
+                outlook.days > 1
+                  ? t("perDay", {
+                      amount: formatCurrency(outlook.perDay, locale),
+                      days: outlook.days,
+                    })
+                  : null,
+                outlook.paydayLate
+                  ? t("paydayLate")
+                  : outlook.payday
+                    ? t("payday", { date: formatDay(outlook.payday, locale) })
+                    : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </p>
             {shortfall ? (
               <p className={cn(warning, "mt-3")}>

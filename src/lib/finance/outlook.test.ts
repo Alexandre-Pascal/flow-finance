@@ -51,6 +51,11 @@ describe("buildOutlook", () => {
     expect(outlook("2026-12-05", paid).payday).toBe("2026-12-30");
   });
 
+  it("signale une paie qui se fait attendre", () => {
+    expect(outlook("2026-12-28", salaries).paydayLate).toBe(false);
+    expect(outlook("2026-12-31", salaries)).toMatchObject({ paydayLate: true, days: 1 });
+  });
+
   it("ignore un petit complément versé par l'employeur", () => {
     const withBonus = [...salaries, pay("2026-12-02", 128)];
     expect(outlook("2026-12-10", withBonus)).toMatchObject({ payday: "2026-12-29" });

@@ -49,6 +49,8 @@ export interface OutlookShortfall {
 
 export interface Outlook {
   payday: string | null;
+  /** Le jour habituel est passé : la paie peut tomber d'un jour à l'autre. */
+  paydayLate: boolean;
   /** Dernier jour couvert par `available`, non compris. */
   until: string;
   days: number;
@@ -313,6 +315,7 @@ export function buildOutlook({
 
   return {
     payday: payroll?.date ?? null,
+    paydayLate: payroll?.late ?? false,
     until,
     days,
     balance,
